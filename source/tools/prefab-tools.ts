@@ -1,6 +1,8 @@
 import { ToolDefinition, ToolResponse, ToolExecutor, PrefabInfo } from '../types';
 
 export class PrefabTools implements ToolExecutor {
+    constructor(private readonly serverPort: number = 3000) {}
+
     getTools(): ToolDefinition[] {
         return [
             {
@@ -979,7 +981,7 @@ export class PrefabTools implements ToolExecutor {
 
         try {
             // Use the MCP interface to get component info for the node
-            const response = await fetch('http://localhost:8585/mcp', {
+            const response = await fetch(`http://127.0.0.1:${this.serverPort}/mcp`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

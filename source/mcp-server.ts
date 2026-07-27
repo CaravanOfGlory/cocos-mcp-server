@@ -33,7 +33,7 @@ export class MCPServer {
             this.tools.scene = new SceneTools();
             this.tools.node = new NodeTools();
             this.tools.component = new ComponentTools();
-            this.tools.prefab = new PrefabTools();
+            this.tools.prefab = new PrefabTools(this.settings.port);
             this.tools.project = new ProjectTools();
             this.tools.debug = new DebugTools();
             this.tools.preferences = new PreferencesTools();
@@ -43,7 +43,7 @@ export class MCPServer {
             this.tools.sceneView = new SceneViewTools();
             this.tools.referenceImage = new ReferenceImageTools();
             this.tools.assetAdvanced = new AssetAdvancedTools();
-            this.tools.validation = new ValidationTools();
+            this.tools.validation = new ValidationTools(this.settings.port);
         } catch (error) {
             console.error('[MCPServer] Failed to initialize tools:', error);
             throw error;
@@ -167,7 +167,7 @@ export class MCPServer {
 
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, MCP-Protocol-Version, MCP-Session-Id');
         res.setHeader('Content-Type', 'application/json');
 
         if (req.method === 'OPTIONS') {
@@ -179,6 +179,10 @@ export class MCPServer {
         try {
             if (pathname === '/mcp' && req.method === 'POST') {
                 await this.handleMCPRequest(req, res);
+            } else if (pathname === '/mcp') {
+                res.setHeader('Allow', 'POST');
+                res.writeHead(405);
+                res.end(JSON.stringify({ error: 'Method not allowed' }));
             } else if (pathname === '/health' && req.method === 'GET') {
                 res.writeHead(200);
                 res.end(JSON.stringify({ status: 'ok', tools: this.toolsList.length }));
@@ -213,6 +217,14 @@ export class MCPServer {
             return;
         }
 
+        // JSON-RPC notifications intentionally have no response body. MCP clients
+        // send notifications/initialized immediately after the initialize request.
+        if (!Object.prototype.hasOwnProperty.call(message, 'id')) {
+            res.writeHead(202);
+            res.end();
+            return;
+        }
+
         const response = await this.handleMessage(message);
         res.writeHead(200);
         res.end(JSON.stringify(response));
@@ -226,9 +238,12 @@ export class MCPServer {
                 case 'initialize':
                     result = {
                         protocolVersion: '2024-11-05',
-                        capabilities: { tools: {} },
+                        capabilities: { tools: { listChanged: false } },
                         serverInfo: { name: 'cocos-mcp-server', version: '1.0.0' }
                     };
+                    break;
+                case 'ping':
+                    result = {};
                     break;
                 case 'tools/list':
                     result = { tools: this.getAvailableTools() };
